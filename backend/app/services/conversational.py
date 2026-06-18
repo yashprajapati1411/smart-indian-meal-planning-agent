@@ -2,7 +2,6 @@ from uuid import UUID
 from typing import Optional
 
 from app.schemas.conversation import ChatRequest, ChatResponse, IntentType
-from app.services.intent_router import IntentRouter, IntentResult
 from app.services.recipe_search import RecipeSearchService
 from app.services.ranking import RankingService
 from app.services.meal_planner import MealPlannerService
@@ -131,89 +130,4 @@ class ConversationalService:
                 "retrieval_strategy": final_state.get("retrieval_strategy", "hybrid"),
                 "candidate_sources": final_state.get("candidate_sources")
             }
-        )
-
-    async def _handle_meal_plan(
-        self, 
-        request: ChatRequest, 
-        session_id: UUID,
-        days: int | None,
-        meal_type: str | None,
-        available_ingredients_str: list[str],
-        preferences
-    ) -> ChatResponse:
-        
-        actual_days = days or 1
-        slots = ["breakfast", "lunch", "dinner"]
-        if meal_type:
-            slots = [meal_type]
-
-        meal_plan_response = await self.meal_planner.generate_meal_plan(
-            user_id=request.user_id,
-            days=actual_days,
-            slots=slots,
-            available_ingredients=available_ingredients_str
-        )
-        
-        reply_text = f"Here is your {actual_days}-day meal plan!"
-        if available_ingredients_str:
-            reply_text = f"Here is a {actual_days}-day meal plan using some of your ingredients."
-
-        return ChatResponse(
-            user_id=request.user_id,
-            session_id=session_id,
-            intent_detected=IntentType.GENERATE_MEAL_PLAN,
-            reply_text=reply_text,
-            meal_plan=meal_plan_response,
-            metadata={"extracted_days": actual_days, "extracted_slots": slots, "parsed_ingredients": available_ingredients_str}
-        )
-
-    async def _handle_recommendations(
-        self, 
-        request: ChatRequest, 
-        session_id: UUID,
-        meal_type: str | None,
-        available_ingredients_str: list[str],
-        preferences
-    ) -> ChatResponse:
-        
-        # Need to parse the merged ingredients back to NormalizedIngredient for RecipeSearchService
-        # If we have strings, we can just call parse again quickly, or reconstruct them.
-        raw_text = ",".join(available_ingredients_str) if available_ingredients_str else None
-        parsed_ingredients = await self.ingredient_parser.parse(
-            raw_text=raw_text,
-            selected_ids=[],
-            db=None
-        )
-
-        # Search candidates
-        candidates = await self.recipe_search.search_by_ingredients(
-            ingredients=parsed_ingredients,
-            preferences=preferences,
-            meal_type=meal_type,
-            skip=0,
-            limit=10,
-            sort_by="newest"
-        )
-        
-        # Rank candidates
-        ranked_recipes = self.ranking.rank(
-            recipes=candidates,
-            available_ingredients=parsed_ingredients,
-            preferences=preferences
-        )
-        
-        response_data = [RecommendationResponse.model_validate(r) for r in ranked_recipes[:5]]
-
-        reply_text = "Here are some recipe recommendations for you!"
-        if meal_type:
-            reply_text = f"Here are some {meal_type} recommendations for you!"
-            
-        return ChatResponse(
-            user_id=request.user_id,
-            session_id=session_id,
-            intent_detected=IntentType.RECOMMEND_RECIPES,
-            reply_text=reply_text,
-            recommendations=response_data,
-            metadata={"parsed_ingredients": available_ingredients_str, "meal_type": meal_type}
         )
