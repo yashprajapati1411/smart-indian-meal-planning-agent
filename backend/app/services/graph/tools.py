@@ -19,8 +19,10 @@ async def execute_recommendation_tool(
     if not ingredients:
         return []
     
+    parsed = await recipe_search.ingredient_parser.parse(", ".join(ingredients), [])
+    
     recipes = await recipe_search.search_by_ingredients(
-        ingredients=ingredients,
+        ingredients=parsed,
         meal_type=meal_type,
         limit=20
     )

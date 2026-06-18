@@ -4,6 +4,8 @@ from app.schemas.conversation import IntentType
 from app.schemas.recommendation import RecommendationResponse
 from app.schemas.meal_plan import MealPlanResponse
 
+from app.schemas.retrieval import VectorResult
+
 class GraphState(TypedDict):
     # Session Details
     session_id: str
@@ -18,6 +20,20 @@ class GraphState(TypedDict):
     days: Optional[int]
     intent: Optional[IntentType]
     
+    # Parallel Retrieval tracks
+    db_candidates: Optional[List[Any]]          # SQL track output
+    vector_candidates: Optional[List[VectorResult]]  # Vector track output
+    normalized_candidates: Optional[List[Any]]  # Hydrated, deduped Recipes
+    candidate_sources: Optional[Dict[str, Any]]  # candidate source mappings
+
+    # Retrieval Metadata
+    sql_count: int
+    vector_count: int
+    merged_count: int
+    retrieval_time_ms: float
+    vector_latency_ms: float
+    retrieval_strategy: str
+
     # Tool Outputs
     recommendations: Optional[List[RecommendationResponse]]
     meal_plan: Optional[MealPlanResponse]

@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     CHROMADB_HOST: str = "localhost"
     CHROMADB_PORT: int = 8000
     CHROMADB_COLLECTION_NAME: str = "recipes_collection"
+    CHROMADB_ACTIVE_COLLECTION_VERSION: str = "v1"
 
     # Embedding Service settings
     EMBEDDING_PROVIDER: str = "gemini"

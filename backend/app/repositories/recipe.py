@@ -66,6 +66,7 @@ class RecipeRepository(BaseRepository[Recipe]):
         Bulk-fetches recipe rows matching an input list of UUIDs.
         Eager-loads nutrition and recipe_ingredients relationships.
         Returns an empty list if recipe_ids is empty.
+        Preserves the original ordering of recipe_ids.
         """
         if not recipe_ids:
             return []
@@ -80,7 +81,9 @@ class RecipeRepository(BaseRepository[Recipe]):
             )
         )
         result = await self.db.execute(query)
-        return list(result.scalars().all())
+        recipes = list(result.scalars().all())
+        recipe_map = {r.id: r for r in recipes}
+        return [recipe_map[rid] for rid in recipe_ids if rid in recipe_map]
 
     # ------------------------------------------------------------------
     # New methods

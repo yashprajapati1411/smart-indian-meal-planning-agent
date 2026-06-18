@@ -13,7 +13,8 @@ SCRIPTS = [
     ("verify_meal_plans.py", "Meal Planner"),
     ("verify_conversational.py", "Conversational API"),
     ("verify_phase9.py", "Memory & Sessions"),
-    ("verify_phase10.py", "LangGraph")
+    ("verify_phase10.py", "LangGraph"),
+    ("verify_phase11.py", "Vector Search & Retrieval")
 ]
 
 def print_header():

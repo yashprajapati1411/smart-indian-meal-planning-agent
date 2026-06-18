@@ -10,6 +10,7 @@ from app.schemas.meal_plan import MealPlanResponse
 class IntentType(str, Enum):
     RECOMMEND_RECIPES = "RECOMMEND_RECIPES"
     GENERATE_MEAL_PLAN = "GENERATE_MEAL_PLAN"
+    RECIPE_QNA = "RECIPE_QNA"
     UNKNOWN = "UNKNOWN"
 
 class ChatRequest(BaseModel):

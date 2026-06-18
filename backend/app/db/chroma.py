@@ -3,17 +3,27 @@ from app.core.config import settings
 
 class ChromaDBClient:
     def __init__(self):
-        self.client = chromadb.HttpClient(
-            host=settings.CHROMADB_HOST,
-            port=settings.CHROMADB_PORT
-        )
+        self._client = None
 
-    def get_collection(self):
+    @property
+    def client(self):
+        if self._client is None:
+            self._client = chromadb.HttpClient(
+                host=settings.CHROMADB_HOST,
+                port=settings.CHROMADB_PORT
+            )
+        return self._client
+
+    def get_collection(self, collection_name: str | None = None, version: str | None = None):
         """
-        Retrieves or creates the recipes collection with Cosine similarity.
+        Retrieves or creates a versioned collection with Cosine similarity.
         """
+        if not collection_name:
+            v = version or settings.CHROMADB_ACTIVE_COLLECTION_VERSION
+            collection_name = f"{settings.CHROMADB_COLLECTION_NAME}_{v}" if v else settings.CHROMADB_COLLECTION_NAME
+
         return self.client.get_or_create_collection(
-            name=settings.CHROMADB_COLLECTION_NAME,
+            name=collection_name,
             metadata={"hnsw:space": "cosine"}
         )
 

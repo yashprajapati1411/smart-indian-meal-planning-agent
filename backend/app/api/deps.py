@@ -21,6 +21,11 @@ from app.services.meal_planner import MealPlannerService
 from app.services.session import SessionService
 from app.services.memory import MemoryService
 from app.services.conversational import ConversationalService
+from app.db.chroma import get_chroma_client
+from app.services.embeddings import EmbeddingService
+from app.services.vector_search import VectorSearchService
+from app.services.retrieval import RetrievalService
+from app.services.index_sync import IndexSyncService
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     async with AsyncSessionLocal() as session:
@@ -102,6 +107,28 @@ def get_memory_service(
 ) -> MemoryService:
     return MemoryService(message_repo)
 
+def get_embedding_service() -> EmbeddingService:
+    return EmbeddingService()
+
+def get_vector_search_service(
+    chroma_client = Depends(get_chroma_client),
+    embedding_service: EmbeddingService = Depends(get_embedding_service)
+) -> VectorSearchService:
+    return VectorSearchService(chroma_client, embedding_service)
+
+def get_retrieval_service(
+    recipe_search: RecipeSearchService = Depends(get_recipe_search_service),
+    vector_search: VectorSearchService = Depends(get_vector_search_service)
+) -> RetrievalService:
+    return RetrievalService(recipe_search, vector_search)
+
+def get_index_sync_service(
+    chroma_client = Depends(get_chroma_client),
+    embedding_service: EmbeddingService = Depends(get_embedding_service),
+    recipe_repo: RecipeRepository = Depends(get_recipe_repository)
+) -> IndexSyncService:
+    return IndexSyncService(chroma_client, embedding_service, recipe_repo)
+
 def get_conversational_service(
     ingredient_parser: IngredientParserService = Depends(get_ingredient_parser_service),
     preference_repo: PreferenceRepository = Depends(get_preference_repository),
@@ -109,7 +136,9 @@ def get_conversational_service(
     ranking: RankingService = Depends(get_ranking_service),
     meal_planner: MealPlannerService = Depends(get_meal_planner_service),
     session_service: SessionService = Depends(get_session_service),
-    memory_service: MemoryService = Depends(get_memory_service)
+    memory_service: MemoryService = Depends(get_memory_service),
+    retrieval_service: RetrievalService = Depends(get_retrieval_service),
+    recipe_repo: RecipeRepository = Depends(get_recipe_repository)
 ) -> ConversationalService:
     return ConversationalService(
         ingredient_parser=ingredient_parser,
@@ -118,5 +147,7 @@ def get_conversational_service(
         ranking=ranking,
         meal_planner=meal_planner,
         session_service=session_service,
-        memory_service=memory_service
+        memory_service=memory_service,
+        retrieval_service=retrieval_service,
+        recipe_repo=recipe_repo
     )

@@ -8,9 +8,11 @@ from app.services.ranking import RankingService
 from app.services.meal_planner import MealPlannerService
 from app.services.ingredient_parser import IngredientParserService
 from app.repositories.preference import PreferenceRepository
+from app.repositories.recipe import RecipeRepository
 from app.schemas.recommendation import RecommendationResponse
 from app.services.session import SessionService
 from app.services.memory import MemoryService
+from app.services.retrieval import RetrievalService
 import json
 
 class ConversationalService:
@@ -26,7 +28,9 @@ class ConversationalService:
         ranking: RankingService,
         meal_planner: MealPlannerService,
         session_service: SessionService,
-        memory_service: MemoryService
+        memory_service: MemoryService,
+        retrieval_service: RetrievalService,
+        recipe_repo: RecipeRepository
     ):
         self.ingredient_parser = ingredient_parser
         self.preference_repo = preference_repo
@@ -35,6 +39,8 @@ class ConversationalService:
         self.meal_planner = meal_planner
         self.session_service = session_service
         self.memory_service = memory_service
+        self.retrieval_service = retrieval_service
+        self.recipe_repo = recipe_repo
 
     async def process_message(self, request: ChatRequest) -> ChatResponse:
         # 1. Manage Session
@@ -63,6 +69,16 @@ class ConversationalService:
             "meal_type": None,
             "days": None,
             "intent": None,
+            "db_candidates": None,
+            "vector_candidates": None,
+            "normalized_candidates": None,
+            "candidate_sources": None,
+            "sql_count": 0,
+            "vector_count": 0,
+            "merged_count": 0,
+            "retrieval_time_ms": 0.0,
+            "vector_latency_ms": 0.0,
+            "retrieval_strategy": "hybrid",
             "recommendations": None,
             "meal_plan": None,
             "reply_text": ""
@@ -75,6 +91,8 @@ class ConversationalService:
                 "memory_service": self.memory_service,
                 "ingredient_parser": self.ingredient_parser,
                 "recipe_search": self.recipe_search,
+                "retrieval_service": self.retrieval_service,
+                "recipe_repo": self.recipe_repo,
                 "ranking_service": self.ranking,
                 "meal_planner": self.meal_planner
             }
@@ -104,7 +122,14 @@ class ConversationalService:
             metadata={
                 "parsed_ingredients": final_state.get("parsed_ingredients"),
                 "meal_type": final_state.get("meal_type"),
-                "extracted_days": final_state.get("days")
+                "extracted_days": final_state.get("days"),
+                "sql_count": final_state.get("sql_count", 0),
+                "vector_count": final_state.get("vector_count", 0),
+                "merged_count": final_state.get("merged_count", 0),
+                "retrieval_time_ms": final_state.get("retrieval_time_ms", 0.0),
+                "vector_latency_ms": final_state.get("vector_latency_ms", 0.0),
+                "retrieval_strategy": final_state.get("retrieval_strategy", "hybrid"),
+                "candidate_sources": final_state.get("candidate_sources")
             }
         )
 
