@@ -2,9 +2,9 @@ import uuid
 from sqlalchemy import (
     Column, String, Boolean, SmallInteger, Numeric, Text,
     TIMESTAMP, ForeignKey, UniqueConstraint, CheckConstraint,
-    ARRAY, Enum as SAEnum, Index
+    Enum as SAEnum, Index
 )
-from sqlalchemy.dialects.postgresql import UUID, JSONB
+from sqlalchemy.dialects.postgresql import UUID, JSONB, ARRAY
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from app.models.base import Base

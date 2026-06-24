@@ -35,7 +35,7 @@ logger = logging.getLogger("app.main")
 async def lifespan(app: FastAPI):
     # Startup Events
     logger.info("Starting up Smart Indian Meal Planning Agent Backend...")
-    
+
     # Validate PostgreSQL connection
     try:
         async with engine.connect() as conn:
@@ -51,9 +51,9 @@ async def lifespan(app: FastAPI):
         logger.info("ChromaDB Connected")
     except Exception as e:
         logger.error(f"Failed to initialize ChromaDB connection on startup: {str(e)}")
-        
+
     yield
-    
+
     # Shutdown Events
     logger.info("Shutting down Smart Indian Meal Planning Agent Backend...")
 
@@ -64,10 +64,10 @@ class LoggingMiddleware(BaseHTTPMiddleware):
         request_id = request.headers.get(req_header, str(uuid.uuid4()))
         # Make request_id accessible in request state
         request.state.request_id = request_id
-        
+
         start_time = time.time()
         logger.info(f"[{request_id}] Entry - Method: {request.method} Path: {request.url.path} Client: {request.client.host if request.client else 'Unknown'}")
-        
+
         try:
             response = await call_next(request)
             process_time = (time.time() - start_time) * 1000

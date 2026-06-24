@@ -1,3 +1,4 @@
+
 from uuid import UUID
 from typing import Optional
 
@@ -12,7 +13,7 @@ from app.schemas.recommendation import RecommendationResponse
 from app.services.session import SessionService
 from app.services.memory import MemoryService
 from app.services.retrieval import RetrievalService
-import json
+from app.services.graph.tool_registry import build_tool_registry
 
 class ConversationalService:
     """
@@ -41,6 +42,9 @@ class ConversationalService:
         self.retrieval_service = retrieval_service
         self.recipe_repo = recipe_repo
 
+        # Phase 12: Instantiate stateless ToolRegistry
+        self.tool_registry = build_tool_registry()
+
     async def process_message(self, request: ChatRequest) -> ChatResponse:
         # 1. Manage Session
         session_id = request.session_id
@@ -63,6 +67,17 @@ class ConversationalService:
             "user_id": request.user_id,
             "user_message": request.message,
             "preferences": preferences,
+            # Phase 12 Agent Control
+            "agent_scratchpad": [],
+            "agent_iterations": 0,
+            "tool_results": [],
+            "tools_called": [],
+            "pending_tool_calls": [],
+            "agent_decision": "",
+            "needs_clarification": False,
+            "follow_up_question": None,
+            "agent_reasoning_trace": [],
+            # Legacy Context
             "raw_ingredients": [],
             "parsed_ingredients": [],
             "meal_type": None,
@@ -82,7 +97,7 @@ class ConversationalService:
             "meal_plan": None,
             "reply_text": ""
         }
-        
+
         # Dependency Injection via config
         config = {
             "configurable": {
@@ -93,13 +108,18 @@ class ConversationalService:
                 "retrieval_service": self.retrieval_service,
                 "recipe_repo": self.recipe_repo,
                 "ranking_service": self.ranking,
-                "meal_planner": self.meal_planner
+                "meal_planner": self.meal_planner,
+                # Phase 12 Config
+                "tool_registry": self.tool_registry,
+                "max_agent_iterations": 5,
+                "user_id": request.user_id,
+                "preferences": preferences
             }
         }
 
         # 5. Invoke Graph
         final_state = await graph.ainvoke(initial_state, config=config)
-        
+
         # Extract intent safely
         final_intent = final_state.get("intent", IntentType.UNKNOWN)
         if isinstance(final_intent, str):
@@ -110,7 +130,7 @@ class ConversationalService:
 
         # 6. Session Touch
         await self.session_service.touch_session(session_id, final_intent.value if isinstance(final_intent, IntentType) else final_intent)
-        
+
         return ChatResponse(
             user_id=request.user_id,
             session_id=session_id,
@@ -128,6 +148,9 @@ class ConversationalService:
                 "retrieval_time_ms": final_state.get("retrieval_time_ms", 0.0),
                 "vector_latency_ms": final_state.get("vector_latency_ms", 0.0),
                 "retrieval_strategy": final_state.get("retrieval_strategy", "hybrid"),
-                "candidate_sources": final_state.get("candidate_sources")
+                "candidate_sources": final_state.get("candidate_sources"),
+                # Phase 12 Observability
+                "tools_called": final_state.get("tools_called", []),
+                "agent_iterations": final_state.get("agent_iterations", 0)
             }
         )

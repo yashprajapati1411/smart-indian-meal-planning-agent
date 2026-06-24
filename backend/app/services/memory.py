@@ -21,7 +21,7 @@ class MemoryService:
             intent_snapshot=intent,
             parsed_entities=parsed_entities
         )
-        
+
         # Save assistant message
         await self.message_repo.add_message(
             session_id=session_id,
@@ -38,7 +38,7 @@ class MemoryService:
         Implements context override logic: newer explicit entities overwrite older ones.
         """
         recent_messages = await self.message_repo.get_recent_messages(session_id, limit=10)
-        
+
         aggregated_context = {}
         for msg in recent_messages:
             if msg.role == "user" and msg.parsed_entities:
@@ -47,5 +47,5 @@ class MemoryService:
                     # Check if the value is meaningful (e.g., non-empty list or string)
                     if value:
                         aggregated_context[key] = value
-                    
+
         return aggregated_context

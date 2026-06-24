@@ -240,7 +240,7 @@ def setup_mock_db(mock_recipes):
 def verify_meal_plan_logic():
     print("Verifying meal plan logic (allocation, fallback, aggregation)...")
     app.dependency_overrides.clear()
-    
+
     mock_recipes = get_mock_recipes()
     mock_db = setup_mock_db(mock_recipes)
 
@@ -256,22 +256,22 @@ def verify_meal_plan_logic():
         "slots": ["breakfast", "lunch", "dinner"],
         "available_ingredients": []
     }
-    
+
     response = client.post("/api/v1/meal-plans/generate", json=req_payload)
     assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
-    
+
     json_data = response.json()
     assert "data" in json_data
     plan = json_data["data"]
-    
+
     assert plan["user_id"] == user_id
     assert plan["days"] == 3
     assert "generated_at" in plan
     assert plan["total_recipes"] > 0
-    
+
     schedule = plan["schedule"]
     assert len(schedule) == 3, f"Expected 3 days, got {len(schedule)}"
-    
+
     # Check that each day has breakfast, lunch, and dinner slots
     for day_plan in schedule:
         assert len(day_plan["meals"]) == 3
@@ -291,7 +291,7 @@ def verify_meal_plan_logic():
     # 3. Check Fallback Logic
     # Since there is only 1 vegetarian lunch recipe ("Paneer Tikka"), subsequent days' lunch slots
     # will have to reuse Paneer Tikka OR fallback to another vegetarian recipe if we run out of unique matches.
-    # Since we only have Oatmeal (Breakfast), Scrambled Eggs (Breakfast - Non-veg/Eggetarian), 
+    # Since we only have Oatmeal (Breakfast), Scrambled Eggs (Breakfast - Non-veg/Eggetarian),
     # Paneer Tikka (Lunch), Mushroom Risotto (Dinner), Chicken Biryani (Dinner - Non-veg).
     # Since the user preference is "vegetarian", Eggetarian and Non-veg recipes are hard-filtered out of candidates.
     # Therefore, the candidate pool contains ONLY Oatmeal, Paneer Tikka, and Mushroom Risotto.
@@ -305,7 +305,7 @@ def verify_meal_plan_logic():
     # Let's verify that the shopping list exists and contains grouped quantities
     shopping_list = plan["shopping_list"]
     assert len(shopping_list) > 0
-    
+
     # Oatmeal has Oats (1 cup), Paneer Tikka has Paneer (200 grams) and Oil (1 tbsp).
     # Mushroom Risotto has Rice (1 cup) and Mushrooms (100 grams).
     # Since they are repeated across 3 days:
@@ -315,17 +315,17 @@ def verify_meal_plan_logic():
     # Rice should be 3 * 1 cup = 3 cups
     # Mushrooms should be 3 * 100g = 300 grams
     # Water is optional and should NOT be in the shopping list.
-    
+
     shopping_items = {item["ingredient_name"]: item["amounts"] for item in shopping_list}
-    
+
     assert "Water" not in shopping_items, "Optional ingredient 'Water' should be excluded"
-    
+
     assert "Oats" in shopping_items
     assert shopping_items["Oats"] == ["3 cups"]
-    
+
     assert "Paneer" in shopping_items
     assert shopping_items["Paneer"] == ["600 grams"]
-    
+
     assert "Oil" in shopping_items
     # In Day 1-3, we had 3 Paneer Tikkas, each with 1 tbsp Oil. So total Oil should be 3 tbsp.
     assert "3 tbsp" in shopping_items["Oil"]
@@ -342,7 +342,7 @@ def verify_meal_plan_logic():
 def verify_non_vegetarian_with_different_units():
     print("Verifying non-vegetarian unit mix aggregation...")
     app.dependency_overrides.clear()
-    
+
     mock_recipes = get_mock_recipes()
     mock_db = setup_mock_db(mock_recipes)
 
@@ -402,15 +402,15 @@ def verify_non_vegetarian_with_different_units():
         "slots": ["breakfast", "dinner"],
         "available_ingredients": []
     }
-    
+
     response = client.post("/api/v1/meal-plans/generate", json=req_payload)
     assert response.status_code == 200
     plan = response.json()["data"]
-    
+
     # Check shopping list contains both Oil (1 tsp) and Oil (1 tbsp)
     shopping_list = plan["shopping_list"]
     shopping_items = {item["ingredient_name"]: item["amounts"] for item in shopping_list}
-    
+
     # We should have Scrambled Eggs (breakfast) -> Oil 1 tsp
     # We should have either Chicken Biryani (dinner) or Paneer Tikka (dinner fallback)
     # Let's make sure that if both are in, Oil has amounts representing both units if both were assigned.
@@ -422,7 +422,7 @@ def verify_non_vegetarian_with_different_units():
         # So amounts should have both elements.
         for amt in amounts:
             assert "tsp" in amt or "tbsp" in amt, f"Unexpected Oil unit: {amt}"
-            
+
     print("[OK] Differing units aggregation (e.g. tsp vs tbsp) handled correctly.")
 
 

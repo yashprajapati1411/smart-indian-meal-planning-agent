@@ -107,7 +107,7 @@ def test_recommendation_intent():
     response = client.post("/api/v1/chat", json=req)
     assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
     data = response.json()["data"]
-    
+    print("DEBUG DATA:", data)
     assert data["intent_detected"] == IntentType.RECOMMEND_RECIPES
     assert data["recommendations"] is not None
     assert data["meal_plan"] is None
@@ -121,7 +121,7 @@ def test_meal_plan_intent():
     response = client.post("/api/v1/chat", json=req)
     assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
     data = response.json()["data"]
-    
+
     assert data["intent_detected"] == IntentType.GENERATE_MEAL_PLAN
     assert data["meal_plan"] is not None
     assert data["recommendations"] is None
@@ -136,7 +136,7 @@ def test_unknown_intent():
     response = client.post("/api/v1/chat", json=req)
     assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
     data = response.json()["data"]
-    
+
     assert data["intent_detected"] == IntentType.UNKNOWN
     print(f"[OK] Unknown Intent properly handled: {data['reply_text']}")
 
@@ -144,18 +144,35 @@ def run_tests():
     try:
         apply_mocks()
         from unittest.mock import patch, AsyncMock
-        from app.services.graph.nodes import ExtractionSchema
+        from app.schemas.agent import AgentDecision, AgentAction, ToolCallRequest
         from app.schemas.conversation import IntentType
 
         class MockExtractionLLM:
-            async def ainvoke(self, prompt, *args, **kwargs):
-                p = str(prompt).lower()
-                if "meal plan" in p:
-                    return ExtractionSchema(intent=IntentType.GENERATE_MEAL_PLAN, ingredients=[], meal_type=None, days=3)
-                elif "paneer" in p or "suggest something" in p:
-                    return ExtractionSchema(intent=IntentType.RECOMMEND_RECIPES, ingredients=["paneer", "tomato"], meal_type=None, days=None)
+            async def ainvoke(self, messages, *args, **kwargs):
+                if len(messages) >= 2 and hasattr(messages[-2], 'type') and messages[-2].type == 'tool':
+                    return AgentDecision(action=AgentAction.RESPOND)
+
+                user_msg = ""
+                for m in reversed(messages):
+                    if hasattr(m, 'type') and m.type == 'human':
+                        user_msg = str(m.content).lower()
+                        break
+
+                if not user_msg:
+                    user_msg = str(messages).lower()
+
+                if "3 day meal plan" in user_msg:
+                    return AgentDecision(
+                        action=AgentAction.CALL_TOOL,
+                        tool_calls=[ToolCallRequest(tool_name="generate_meal_plan", tool_args={"days": 3})]
+                    )
+                elif "paneer and tomato" in user_msg:
+                    return AgentDecision(
+                        action=AgentAction.CALL_TOOL,
+                        tool_calls=[ToolCallRequest(tool_name="search_recipes", tool_args={"ingredients": ["paneer", "tomato"]})]
+                    )
                 else:
-                    return ExtractionSchema(intent=IntentType.UNKNOWN, ingredients=[], meal_type=None, days=None)
+                    return AgentDecision(action=AgentAction.RESPOND)
 
         class MockLLMResponse:
             def __init__(self, content):
@@ -171,11 +188,11 @@ def run_tests():
             mock_extraction = AsyncMock()
             mock_extraction.ainvoke.side_effect = MockExtractionLLM().ainvoke
             mock_llm_instance.with_structured_output.return_value = mock_extraction
-            
+
             test_recommendation_intent()
             test_meal_plan_intent()
             test_unknown_intent()
-            
+
             print("\nAll Conversational API tests PASSED!")
     except AssertionError as e:
         print(f"\n[ERROR] Verification failed: {e}")

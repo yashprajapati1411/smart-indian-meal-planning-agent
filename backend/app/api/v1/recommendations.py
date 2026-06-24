@@ -36,7 +36,7 @@ async def get_recommendations(
         preferences = await preference_repo.get_user_preferences(req.user_id)
 
     # 3. Search candidates using RecipeSearchService.search_by_ingredients(...)
-    candidates = await recipe_search_service.search_by_ingredients(
+    candidates, _ = await recipe_search_service.search_by_ingredients(
         ingredients=parsed_ingredients,
         preferences=preferences,
         skip=0,

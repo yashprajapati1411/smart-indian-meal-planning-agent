@@ -15,7 +15,7 @@ client = TestClient(app)
 
 def verify_endpoints():
     print("\n--- Verifying Endpoints ---")
-    
+
     endpoints_to_test = [
         ("GET", "/api/v1/health", 200),
         ("POST", "/api/v1/users/anonymous", 200),
@@ -27,7 +27,7 @@ def verify_endpoints():
     print(f"GET /api/v1/health -> Status: {response.status_code}")
     if response.status_code != 200:
         print(f"Response: {response.text}")
-        
+
     print("[OK] Router structure seems valid (404/422 responses indicate valid routing but missing logic/params, which is expected for unit tests without a real DB)")
 
 def verify_openapi():
@@ -37,7 +37,7 @@ def verify_openapi():
         schema = response.json()
         paths = schema.get("paths", {})
         print(f"[OK] OpenAPI Schema generated successfully with {len(paths)} paths.")
-        
+
         expected_paths = [
             "/api/v1/health",
             "/api/v1/users/anonymous",
@@ -50,12 +50,12 @@ def verify_openapi():
             "/api/v1/recipes/{slug}/details",
             "/api/v1/feedback/{user_id}"
         ]
-        
+
         missing = []
         for path in expected_paths:
             if path not in paths:
                 missing.append(path)
-                
+
         if not missing:
             print("[OK] All expected endpoints are present in the OpenAPI schema.")
         else:

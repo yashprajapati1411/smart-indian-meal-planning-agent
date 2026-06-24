@@ -101,16 +101,16 @@ def setup_mock_db():
 def apply_mocks():
     session_repo = MockSessionRepo()
     message_repo = MockMessageRepo()
-    
+
     from app.services.ingredient_parser import IngredientParserService
     from app.services.conversational import ConversationalService
     from app.models.database import Ingredient
     from app.repositories.recipe import RecipeRepository
     from app.repositories.ingredient import IngredientRepository
     from app.repositories.preference import PreferenceRepository
-    
+
     mock_db = setup_mock_db()
-    
+
     class MockIngredientParser:
         async def parse(self, raw_text, selected_ids, db=None):
             ingredients = []
@@ -128,23 +128,45 @@ def apply_mocks():
     app.dependency_overrides[get_recipe_repository] = lambda: RecipeRepository(mock_db)
     app.dependency_overrides[get_ingredient_repository] = lambda: IngredientRepository(mock_db)
     app.dependency_overrides[get_preference_repository] = lambda: PreferenceRepository(mock_db)
-    
+
     from app.api.deps import get_ingredient_parser_service
     app.dependency_overrides[get_ingredient_parser_service] = lambda: MockIngredientParser()
-    
+
     return session_repo, message_repo
 
 # Mocking LLMs
+from app.schemas.agent import AgentDecision, AgentAction, ToolCallRequest
+
 class MockExtractionLLM:
-    async def ainvoke(self, prompt, *args, **kwargs):
-        p = str(prompt).lower()
-        if "chicken" in p:
-            return ExtractionSchema(intent=IntentType.RECOMMEND_RECIPES, ingredients=["chicken"], meal_type=None, days=None)
-        if "paneer" in p and "tomato" in p:
-            return ExtractionSchema(intent=IntentType.RECOMMEND_RECIPES, ingredients=["paneer", "tomato"], meal_type=None, days=None)
-        if "meal plan" in p:
-            return ExtractionSchema(intent=IntentType.GENERATE_MEAL_PLAN, ingredients=[], meal_type=None, days=3)
-        return ExtractionSchema(intent=IntentType.UNKNOWN, ingredients=[], meal_type=None, days=None)
+    async def ainvoke(self, messages, *args, **kwargs):
+        if len(messages) >= 2 and hasattr(messages[-2], 'type') and messages[-2].type == 'tool':
+            return AgentDecision(action=AgentAction.RESPOND)
+
+        user_msg = ""
+        for m in reversed(messages):
+            if hasattr(m, 'type') and m.type == 'human':
+                user_msg = str(m.content).lower()
+                break
+
+        if not user_msg:
+            user_msg = str(messages).lower()
+
+        if "chicken" in user_msg:
+            return AgentDecision(
+                action=AgentAction.CALL_TOOL,
+                tool_calls=[ToolCallRequest(tool_name="search_recipes", tool_args={"ingredients": ["Chicken"]})]
+            )
+        if "paneer" in user_msg and "tomato" in user_msg:
+            return AgentDecision(
+                action=AgentAction.CALL_TOOL,
+                tool_calls=[ToolCallRequest(tool_name="search_recipes", tool_args={"ingredients": ["Paneer", "Tomato"]})]
+            )
+        if "meal plan" in user_msg:
+            return AgentDecision(
+                action=AgentAction.CALL_TOOL,
+                tool_calls=[ToolCallRequest(tool_name="generate_meal_plan", tool_args={"days": 3})]
+            )
+        return AgentDecision(action=AgentAction.RESPOND)
 
 class MockLLMResponse:
     def __init__(self, content):
@@ -162,7 +184,7 @@ def run_tests():
         # We need the extraction LLM to be mocked. ChatGoogleGenerativeAI.with_structured_output is called.
         mock_llm_instance = MockChatGoogle.return_value
         mock_llm_instance.ainvoke.side_effect = MockReplyLLM().ainvoke
-        
+
         mock_extraction_llm = AsyncMock()
         mock_extraction_llm.ainvoke.side_effect = MockExtractionLLM().ainvoke
         mock_llm_instance.with_structured_output.return_value = mock_extraction_llm
@@ -173,7 +195,7 @@ def run_tests():
         response = client.post("/api/v1/chat", json=req)
         assert response.status_code == 200
         data = response.json()["data"]
-        
+
         session_id = data["session_id"]
         assert session_id is not None
         assert uuid.UUID(session_id) in session_repo.sessions
@@ -195,7 +217,7 @@ def run_tests():
         response2 = client.post("/api/v1/chat", json=req2)
         assert response2.status_code == 200
         data2 = response2.json()["data"]
-        
+
         assert data2["intent_detected"] == IntentType.GENERATE_MEAL_PLAN
         assert data2["metadata"]["extracted_days"] == 3
         # Check if the context was passed (paneer, tomato should be in parsed_ingredients)
@@ -209,7 +231,7 @@ def run_tests():
         response3 = client.post("/api/v1/chat", json=req3)
         assert response3.status_code == 200
         data3 = response3.json()["data"]
-        
+
         assert data3["intent_detected"] == IntentType.RECOMMEND_RECIPES
         ingredients = data3["metadata"]["parsed_ingredients"]
         assert "Chicken" in ingredients

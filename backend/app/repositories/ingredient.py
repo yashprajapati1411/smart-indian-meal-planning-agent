@@ -34,6 +34,23 @@ class IngredientRepository(BaseRepository[Ingredient]):
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
 
+    async def get_exact_match(self, name: str) -> Ingredient | None:
+        """
+        Case-insensitive exact match on the `name` column.
+
+        Query: SELECT * FROM ingredients WHERE lower(name) = lower(:name) LIMIT 1
+        """
+        if not name or not name.strip():
+            return None
+
+        stmt = (
+            select(Ingredient)
+            .where(Ingredient.name.ilike(name))
+            .limit(1)
+        )
+        result = await self.db.execute(stmt)
+        return result.scalars().first()
+
     async def search_by_alias(self, alias: str, limit: int = 50) -> list[Ingredient]:
         """
         Searches the `aliases` ARRAY column using PostgreSQL's @> containment operator.

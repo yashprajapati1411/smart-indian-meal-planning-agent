@@ -100,7 +100,7 @@ class RecipeImporter:
         # Step 1: Detect and filter duplicates in the batch and against the DB
         candidates = []
         recipe_map = {}  # (normalized_name, hash) -> ParsedRecipe
-        
+
         for pr in batch_recipes:
             name_norm = pr.name.strip().lower()
             instr_hash = self.calculate_instructions_hash(pr.instructions)
@@ -113,7 +113,7 @@ class RecipeImporter:
             candidates.append(key)
 
         db_duplicates = await self.check_duplicates(candidates)
-        
+
         filtered_recipes = []
         for key, pr in recipe_map.items():
             if key in db_duplicates:
@@ -138,7 +138,7 @@ class RecipeImporter:
             stmt = select(Ingredient).where(Ingredient.name.in_(list(unresolved_names)))
             result = await self.db.execute(stmt)
             db_ingredients = result.scalars().all()
-            
+
             resolved_map = {}
             for ing in db_ingredients:
                 resolved_map[self.normalizer.clean_name(ing.name)] = ing.id
@@ -159,6 +159,7 @@ class RecipeImporter:
 
             # Insert truly unknown ingredients
             new_ingredients = []
+            active_slugs = set()
             for name in still_unresolved:
                 slug = self._slugify(name)
                 # Ensure unique slug for ingredient
@@ -166,10 +167,12 @@ class RecipeImporter:
                 ing_slug = slug
                 max_attempts = 1000
                 while counter <= max_attempts:
-                    stmt = select(Ingredient.id).where(Ingredient.slug == ing_slug)
-                    res = await self.db.execute(stmt)
-                    if res.first() is None:
-                        break
+                    if ing_slug not in active_slugs:
+                        stmt = select(Ingredient.id).where(Ingredient.slug == ing_slug)
+                        res = await self.db.execute(stmt)
+                        if res.first() is None:
+                            active_slugs.add(ing_slug)
+                            break
                     ing_slug = f"{slug}-{counter}"
                     counter += 1
                 else:
@@ -276,7 +279,7 @@ class RecipeImporter:
         Loads, parses, and imports dataset entries in transaction-safe batches.
         """
         await self.normalizer.initialize_cache()
-        
+
         batch = []
         for raw_record in loader.load(source_path):
             self.stats.total_processed += 1
@@ -293,6 +296,8 @@ class RecipeImporter:
                 except Exception as e:
                     logger.error("Failed to import batch", error=str(e))
                     self.stats.failed_batches += 1
+                    # Re-initialize cache to clear any rolled-back ingredient IDs
+                    await self.normalizer.initialize_cache()
                 batch.clear()
 
         # Import remaining
@@ -303,5 +308,6 @@ class RecipeImporter:
             except Exception as e:
                 logger.error("Failed to import final batch", error=str(e))
                 self.stats.failed_batches += 1
+                await self.normalizer.initialize_cache()
 
         return self.stats

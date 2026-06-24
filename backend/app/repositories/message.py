@@ -13,11 +13,11 @@ class MessageRepository(BaseRepository[ConversationMessage]):
         super().__init__(ConversationMessage, db_session)
 
     async def add_message(
-        self, 
-        session_id: UUID, 
-        role: str, 
-        content: str, 
-        intent_snapshot: str | None = None, 
+        self,
+        session_id: UUID,
+        role: str,
+        content: str,
+        intent_snapshot: str | None = None,
         parsed_entities: dict | None = None
     ) -> ConversationMessage:
         return await self.create({

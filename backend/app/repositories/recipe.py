@@ -104,10 +104,11 @@ class RecipeRepository(BaseRepository[Recipe]):
         diet_type: str | None = None,
         meal_type: str | None = None,
         max_cooking_time: int | None = None,
+        ingredient_names: list[str] | None = None,
         sort_by: str = "newest",
         skip: int = 0,
         limit: int = 20,
-    ) -> list[Recipe]:
+    ) -> tuple[list[Recipe], int]:
         """
         Multi-filter recipe search with offset pagination and sorting.
 
@@ -146,10 +147,37 @@ class RecipeRepository(BaseRepository[Recipe]):
         if max_cooking_time is not None:
             stmt = stmt.where(Recipe.cooking_time_min <= max_cooking_time)
 
-        stmt = stmt.order_by(order_clause).offset(skip).limit(limit)
+        if ingredient_names:
+            from app.models.database import RecipeIngredient, Ingredient
+            from sqlalchemy import or_, func, case
+
+            unique_names = list(set([n.strip().lower() for n in ingredient_names if n.strip()]))
+            ilike_conditions = [Ingredient.name.ilike(f"%{n}%") for n in unique_names]
+
+            if ilike_conditions:
+                stmt = stmt.join(Recipe.recipe_ingredients).join(RecipeIngredient.ingredient)
+                stmt = stmt.where(or_(*ilike_conditions))
+                stmt = stmt.group_by(Recipe.id)
+
+                term_matches = []
+                for n in unique_names:
+                    has_term = func.max(case((Ingredient.name.ilike(f"%{n}%"), 1), else_=0))
+                    term_matches.append(has_term)
+
+                match_count = sum(term_matches).label('match_count')
+                stmt = stmt.order_by(match_count.desc(), order_clause)
+        else:
+            stmt = stmt.order_by(order_clause)
+
+        from sqlalchemy import func
+        count_stmt = select(func.count()).select_from(stmt.with_only_columns(Recipe.id).order_by(None).subquery())
+        count_result = await self.db.execute(count_stmt)
+        total_count = count_result.scalar_one()
+
+        stmt = stmt.offset(skip).limit(limit)
 
         result = await self.db.execute(stmt)
-        return list(result.scalars().all())
+        return list(result.scalars().all()), total_count
 
     async def filter_by_cuisine(
         self, cuisine: str, skip: int = 0, limit: int = 20

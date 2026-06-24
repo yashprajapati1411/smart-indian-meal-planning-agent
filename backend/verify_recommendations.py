@@ -133,7 +133,7 @@ def verify_request_validation():
     # Missing ingredients field
     response = client.post("/api/v1/recommendations", json={"limit": 10})
     assert response.status_code == 422, f"Expected 422 for invalid request, got {response.status_code}"
-    
+
     # Invalid user_id format
     response = client.post("/api/v1/recommendations", json={"user_id": "not-a-uuid", "ingredients": ["paneer"]})
     assert response.status_code == 422, f"Expected 422 for invalid UUID, got {response.status_code}"
@@ -159,12 +159,12 @@ def verify_response_validation():
     response = client.post("/api/v1/recommendations", json={"ingredients": ["paneer"], "limit": 20})
     assert response.status_code == 200
     json_data = response.json()
-    
+
     assert "data" in json_data, "Response lacks 'data' wrapper"
     data = json_data["data"]
     assert isinstance(data, list), "Response data is not a list"
     assert len(data) > 0, "No recommendations returned"
-    
+
     rec = data[0]
     expected_fields = [
         "recipe_id", "name", "slug", "cuisine", "match_score",
@@ -174,7 +174,7 @@ def verify_response_validation():
     ]
     for field in expected_fields:
         assert field in rec, f"Field '{field}' missing from response object: {rec}"
-    
+
     nut = rec["nutrition_summary"]
     assert nut is not None, "nutrition_summary is None but was mock populated"
     expected_nut_fields = [
@@ -197,7 +197,7 @@ def verify_anonymous_flow():
     response = client.post("/api/v1/recommendations", json={"user_id": None, "ingredients": ["paneer", "mushrooms"]})
     assert response.status_code == 200
     data = response.json()["data"]
-    
+
     # Since anonymous, no allergies/disliked filters are applied. Both Paneer Tikka and Mushroom Risotto should return.
     assert len(data) == 2, f"Expected 2 recipes, got {len(data)}"
     names = {r["name"] for r in data}
@@ -218,7 +218,7 @@ def verify_personalized_flow():
     response = client.post("/api/v1/recommendations", json={"user_id": user_id, "ingredients": ["paneer", "mushrooms"]})
     assert response.status_code == 200
     data = response.json()["data"]
-    
+
     assert len(data) == 1, f"Expected 1 recipe after personalized filtering, got {len(data)}"
     assert data[0]["name"] == "Paneer Tikka", f"Expected Paneer Tikka, got {data[0]['name']}"
     print("[OK] Personalized recommendation flow works perfectly (disliked filter applied).")
@@ -229,7 +229,7 @@ def verify_ranking_order():
     app.dependency_overrides.clear()
     app.dependency_overrides[get_ingredient_parser_service] = lambda: MockIngredientParserService()
     app.dependency_overrides[get_preference_repository] = lambda: MockPreferenceRepository(has_pref=True)
-    
+
     # We want a mock search service that returns both recipes.
     # Paneer Tikka matches "paneer" (100% match, shorter cook time = higher score)
     # Mushroom Risotto does not match "paneer" (0% match, longer cook time = lower score)
@@ -238,12 +238,12 @@ def verify_ranking_order():
     response = client.post("/api/v1/recommendations", json={"user_id": None, "ingredients": ["paneer"]})
     assert response.status_code == 200
     data = response.json()["data"]
-    
+
     assert len(data) == 2, f"Expected 2 recipes, got {len(data)}"
     # Paneer Tikka should be first because it matches the ingredients
     assert data[0]["name"] == "Paneer Tikka"
     assert data[1]["name"] == "Mushroom Risotto"
-    
+
     # Check that scores are descending
     assert data[0]["match_score"] >= data[1]["match_score"], f"Scores not descending: {data[0]['match_score']} < {data[1]['match_score']}"
     print("[OK] Ranking order is correctly preserved and descending.")
@@ -259,7 +259,7 @@ def verify_empty_ingredients():
     response = client.post("/api/v1/recommendations", json={"ingredients": []})
     assert response.status_code == 200
     data = response.json()["data"]
-    
+
     # Empty ingredient list should return no candidate recipes from the search service
     assert len(data) == 0, f"Expected 0 recipes for empty ingredients, got {len(data)}"
     print("[OK] Empty ingredient list handled correctly.")
@@ -278,17 +278,17 @@ def verify_preferences_none():
     response = client.post("/api/v1/recommendations", json={"user_id": user_id, "ingredients": ["paneer", "mushrooms"]})
     assert response.status_code == 200
     data = response.json()["data"]
-    
+
     assert len(data) == 2, f"Expected 2 recipes when preferences are None, got {len(data)}"
     print("[OK] Preferences=None handled correctly.")
 
 def verify_real_dependency_graph():
     print("Verifying real dependency graph...")
     app.dependency_overrides.clear()
-    
+
     # Generate mock recipes once to maintain consistent UUIDs across candidate search and detailed fetch
     mock_recipes_data = get_mock_recipes()
-    
+
     # Create the mock DB session
     class MockScalarResult:
         def __init__(self, items):
@@ -308,9 +308,11 @@ def verify_real_dependency_graph():
 
     async def mock_execute(statement, *args, **kwargs):
         stmt_str = str(statement).lower()
-        if "ingredients" in stmt_str:
+        if "from recipes" in stmt_str or "update recipes" in stmt_str:
+            return MockResult(mock_recipes_data)
+        elif "from ingredients" in stmt_str:
             return MockResult([Ingredient(id=uuid.uuid4(), name="Paneer", slug="paneer")])
-        elif "preferences" in stmt_str:
+        elif "from preferences" in stmt_str:
             return MockResult([Preference(
                 user_id=uuid.uuid4(),
                 diet_type="vegetarian",
@@ -318,8 +320,6 @@ def verify_real_dependency_graph():
                 allergies=["peanuts"],
                 disliked_ingredients=[]
             )])
-        elif "recipes" in stmt_str:
-            return MockResult(mock_recipes_data)
         return MockResult([])
 
     mock_db.execute = mock_execute
@@ -339,6 +339,8 @@ def verify_real_dependency_graph():
     json_data = response.json()
     assert "data" in json_data, "Response lacks 'data' wrapper"
     data = json_data["data"]
+    if len(data) == 0:
+        print("DEBUG JSON DATA:", json_data)
     assert len(data) > 0, "No recommendations returned through real dependency graph"
     print(f"[OK] Real dependency graph executed successfully. Returned {len(data)} recommendations.")
 

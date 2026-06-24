@@ -1,8 +1,23 @@
-from __future__ import annotations
+import re
+import logging
 from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.repositories.ingredient import IngredientRepository
 from app.services.types import NormalizedIngredient
+
+logger = logging.getLogger(__name__)
+
+CANONICAL_INGREDIENTS = {
+    "cottage cheese": "paneer",
+    "indian cottage cheese": "paneer",
+    "cilantro": "coriander",
+    "yogurt": "curd",
+    "bell pepper": "capsicum",
+    "capsicums": "capsicum",
+    "onions": "onion",
+    "tomatoes": "tomato",
+    "potatoes": "potato"
+}
 
 class IngredientParserService:
     """
@@ -27,6 +42,17 @@ class IngredientParserService:
         clean_tokens = []
         for token in tokens:
             cleaned = token.strip().lower()
+            # Remove punctuation
+            cleaned = re.sub(r'[^\w\s]', '', cleaned)
+            # Basic singularization for very common plural cases ending in 's'
+            if cleaned.endswith('es') and len(cleaned) > 4:
+                # 'tomatoes' -> 'tomato' (handled largely by canonical map, but as a fallback)
+                pass
+            elif cleaned.endswith('s') and not cleaned.endswith('ss') and len(cleaned) > 3:
+                # Very basic plural removal if not in map
+                if cleaned not in CANONICAL_INGREDIENTS:
+                    cleaned = cleaned[:-1]
+
             if len(cleaned) >= 2:
                 clean_tokens.append(cleaned)
         return clean_tokens
@@ -35,14 +61,42 @@ class IngredientParserService:
         """
         Attempts to resolve a single token to a DB Ingredient.
         Resolution order:
-          1. search_by_name(token, limit=1) - exact-first ILIKE match.
-          2. If no result: search_by_alias(token, limit=1).
-          3. If still no result: return NormalizedIngredient with id=None, name=token.
+          1. Exact match via get_exact_match(token)
+          2. Canonical match (if token in CANONICAL_INGREDIENTS, try exact match again)
+          3. Alias match via search_by_alias(token)
+          4. ILIKE partial match via search_by_name(token)
         """
-        # 1. Search by name
-        results = await self.ingredient_repo.search_by_name(token, limit=1)
-        if results:
-            ing = results[0]
+        logger.debug(f"Resolving token: '{token}'")
+
+        # 1. Exact match
+        exact_ing = await self.ingredient_repo.get_exact_match(token)
+        if exact_ing:
+            logger.debug(f"Token '{token}' resolved via EXACT MATCH to: {exact_ing.name}")
+            return NormalizedIngredient(
+                name=exact_ing.name,
+                raw_input=token,
+                id=exact_ing.id,
+                slug=exact_ing.slug
+            )
+
+        # 2. Canonical Match
+        if token in CANONICAL_INGREDIENTS:
+            canonical_name = CANONICAL_INGREDIENTS[token]
+            exact_ing = await self.ingredient_repo.get_exact_match(canonical_name)
+            if exact_ing:
+                logger.debug(f"Token '{token}' resolved via CANONICAL MATCH ({canonical_name}) to: {exact_ing.name}")
+                return NormalizedIngredient(
+                    name=exact_ing.name,
+                    raw_input=token,
+                    id=exact_ing.id,
+                    slug=exact_ing.slug
+                )
+
+        # 3. Alias match
+        alias_results = await self.ingredient_repo.search_by_alias(token, limit=1)
+        if alias_results:
+            ing = alias_results[0]
+            logger.debug(f"Token '{token}' resolved via ALIAS MATCH to: {ing.name}")
             return NormalizedIngredient(
                 name=ing.name,
                 raw_input=token,
@@ -50,10 +104,11 @@ class IngredientParserService:
                 slug=ing.slug
             )
 
-        # 2. Search by alias
-        results = await self.ingredient_repo.search_by_alias(token, limit=1)
-        if results:
-            ing = results[0]
+        # 4. ILIKE partial match
+        name_results = await self.ingredient_repo.search_by_name(token, limit=1)
+        if name_results:
+            ing = name_results[0]
+            logger.debug(f"Token '{token}' resolved via ILIKE MATCH to: {ing.name}")
             return NormalizedIngredient(
                 name=ing.name,
                 raw_input=token,
@@ -61,7 +116,8 @@ class IngredientParserService:
                 slug=ing.slug
             )
 
-        # 3. Unresolved fallback (keep it)
+        # 5. Unresolved fallback
+        logger.debug(f"Token '{token}' UNRESOLVED.")
         return NormalizedIngredient(
             name=token,
             raw_input=token,

@@ -27,7 +27,9 @@ class Settings(BaseSettings):
     CHROMADB_ACTIVE_COLLECTION_VERSION: str = "v1"
 
     # Embedding Service settings
-    EMBEDDING_PROVIDER: str = "gemini"
+    EMBEDDING_PROVIDER: str = "local"
+    EMBEDDING_MODEL: str = "BAAI/bge-small-en-v1.5"
+    EMBEDDING_VERSION: str = "v1"
     GEMINI_API_KEY: Optional[str] = None
     GOOGLE_API_KEY: Optional[str] = None
 

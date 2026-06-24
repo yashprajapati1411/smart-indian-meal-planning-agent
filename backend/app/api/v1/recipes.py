@@ -23,35 +23,35 @@ async def search_recipes(
     recipe_repo: RecipeRepository = Depends(get_recipe_repository)
 ):
     skip = (page - 1) * page_size
-    
+
     if ingredients:
         parsed_ingredients = await ingredient_parser.parse(raw_text=ingredients, selected_ids=[])
         from app.models.database import Preference
         pref = Preference(diet_type=diet_type) if diet_type else None
-        
-        results = await search_service.search_by_ingredients(
+
+        results, total_count = await search_service.search_by_ingredients(
             ingredients=parsed_ingredients,
             preferences=pref,
             skip=skip,
             limit=page_size
         )
     else:
-        results = await recipe_repo.search_recipes(
+        results, total_count = await recipe_repo.search_recipes(
             cuisine=cuisine,
             diet_type=diet_type,
             skip=skip,
             limit=page_size
         )
-    
+
     has_next = len(results) == page_size
     has_previous = page > 1
-    
+
     return PaginatedResponse(
         data=[RecipeResponse.model_validate(r) for r in results],
         pagination=PaginationMeta(
             page=page,
             page_size=page_size,
-            total_count=0, # total_count not currently supported by repo search
+            total_count=total_count,
             has_next=has_next,
             has_previous=has_previous
         )
@@ -86,14 +86,14 @@ async def get_recipe_details(
     base_recipe = await repo.get_by_slug(slug)
     if not base_recipe:
         raise HTTPException(status_code=404, detail="Recipe not found")
-        
+
     recipe = await repo.get_recipe_with_details(base_recipe.id)
     if not recipe:
         raise HTTPException(status_code=404, detail="Recipe details not found")
-        
+
     # Map base attributes using RecipeResponse
     base_data = RecipeResponse.model_validate(recipe).model_dump()
-    
+
     # Manually map nested ingredients from recipe_ingredients
     mapped_ingredients = []
     for ri in recipe.recipe_ingredients:
@@ -104,7 +104,7 @@ async def get_recipe_details(
             "preparation": ri.preparation,
             "is_optional": ri.is_optional
         })
-    
+
     # Nutrition is eagerly loaded
     nutrition_data = None
     if recipe.nutrition:
@@ -119,12 +119,12 @@ async def get_recipe_details(
                 "sodium_mg": nut.sodium_mg,
                 "sugar_g": nut.sugar_g
             }
-            
+
     detail_data = RecipeDetailResponse(
         **base_data,
         instructions=recipe.instructions,
         ingredients=mapped_ingredients,
         nutrition=nutrition_data
     )
-    
+
     return SuccessResponse(data=detail_data)

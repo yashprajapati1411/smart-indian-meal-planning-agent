@@ -23,15 +23,16 @@ class IndexSyncService:
         chroma_client: ChromaDBClient,
         embedding_service: EmbeddingService,
         recipe_repo: RecipeRepository,
-        model_name: str = "models/text-embedding-004",
-        embedding_version: str = "v1",
+        model_name: Optional[str] = None,
+        embedding_version: Optional[str] = None,
         active_version: Optional[str] = None
     ):
         self.chroma_client = chroma_client
         self.embedding_service = embedding_service
         self.recipe_repo = recipe_repo
-        self.model_name = model_name
-        self.embedding_version = embedding_version
+        self.provider = settings.EMBEDDING_PROVIDER
+        self.model_name = model_name or settings.EMBEDDING_MODEL
+        self.embedding_version = embedding_version or settings.EMBEDDING_VERSION
         self.active_version = active_version or settings.CHROMADB_ACTIVE_COLLECTION_VERSION
 
     def compile_recipe_document(self, recipe: Recipe) -> str:
@@ -71,10 +72,41 @@ class IndexSyncService:
             "diet_type": recipe.diet_type or "vegetarian",
             "cooking_time_min": int(recipe.cooking_time_min) if recipe.cooking_time_min is not None else 0,
             "ingredient_names": ingredients_str,
+            "embedding_provider": self.provider,
             "embedding_model": self.model_name,
+            "embedding_dimension": self.embedding_service.expected_dimension,
             "embedding_version": self.embedding_version,
             "indexed_at": datetime.now(timezone.utc).isoformat()
         }
+
+    def requires_full_reindex(self) -> bool:
+        """
+        Checks if the current configuration (provider, model, version) matches
+        the metadata of the existing ChromaDB collection.
+        Returns True if a mismatch is detected or if the collection is empty.
+        """
+        try:
+            collection = self.chroma_client.get_collection(version=self.active_version)
+            count = collection.count()
+            if count == 0:
+                return True
+
+            # Fetch a sample vector to check metadata
+            sample = collection.peek(limit=1)
+            if not sample["metadatas"] or not sample["metadatas"][0]:
+                return True
+
+            meta = sample["metadatas"][0]
+            if meta.get("embedding_provider") != self.provider:
+                return True
+            if meta.get("embedding_model") != self.model_name:
+                return True
+            if meta.get("embedding_version") != self.embedding_version:
+                return True
+
+            return False
+        except Exception:
+            return True
 
     async def sync_recipe(self, recipe_id: UUID) -> None:
         """
@@ -150,7 +182,7 @@ class IndexSyncService:
 
         # 2. Setup collection
         col_name = f"{settings.CHROMADB_COLLECTION_NAME}_{self.active_version}" if self.active_version else settings.CHROMADB_COLLECTION_NAME
-        
+
         if mode == "full" and not dry_run:
             try:
                 self.chroma_client.client.delete_collection(name=col_name)
@@ -184,7 +216,7 @@ class IndexSyncService:
                         recipe_updated = recipe.updated_at
                         if recipe_updated.tzinfo is None:
                             recipe_updated = recipe_updated.replace(tzinfo=timezone.utc)
-                        
+
                         if recipe_updated <= indexed_at:
                             skipped += 1
                             continue

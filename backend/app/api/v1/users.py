@@ -20,7 +20,7 @@ async def create_user(
     user_in: UserCreate,
     repo: UserRepository = Depends(get_user_repository)
 ):
-    # This is a thin controller - in a real world with a UserService, 
+    # This is a thin controller - in a real world with a UserService,
     # password hashing would happen there. For phase 1, repository handles basic insert.
     user_data = {
         "display_name": user_in.display_name,

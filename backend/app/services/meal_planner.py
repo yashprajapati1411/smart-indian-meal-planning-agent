@@ -54,9 +54,9 @@ class MealPlannerService:
             # Join ingredients into comma-separated text for parser
             raw_text = ", ".join(available_ingredients)
             parsed_ingredients = await self.recipe_search.ingredient_parser.parse(raw_text, [])
-            
+
             # Eager-loaded candidates
-            recipes = await self.recipe_search.search_by_ingredients(
+            recipes, _ = await self.recipe_search.search_by_ingredients(
                 ingredients=parsed_ingredients,
                 preferences=preferences,
                 limit=100
@@ -67,21 +67,21 @@ class MealPlannerService:
         else:
             # No available ingredients, search by preferences or search all
             if preferences:
-                candidates = await self.recipe_search.search_by_preferences(
+                candidates, _ = await self.recipe_search.search_by_preferences(
                     preferences=preferences,
                     filters=SearchFilters(limit=100)
                 )
             else:
-                candidates = await self.recipe_search.recipe_repo.search_recipes(limit=100)
+                candidates, _ = await self.recipe_search.recipe_repo.search_recipes(limit=100)
 
             # Eager-load recipe ingredients and nutrition details
             recipe_ids = [c.id for c in candidates]
             detailed_recipes = await self.recipe_search.recipe_repo.get_recipes_by_ids(recipe_ids)
-            
+
             # Maintain original order of candidates from search
             recipe_map = {r.id: r for r in detailed_recipes}
             ordered_recipes = [recipe_map[cid] for cid in recipe_ids if cid in recipe_map]
-            
+
             # Rank recipes with no specific ingredient overlap (ranked on cuisine/diet bonus, etc)
             ranked_candidates = self.ranking.rank(ordered_recipes, [], preferences)
 
@@ -105,7 +105,7 @@ class MealPlannerService:
 
         # Map to find a recipe's original rank quickly
         ranked_index_map = {c.recipe_id: idx for idx, c in enumerate(ranked_candidates)}
-        
+
         # Track how many times each recipe has been assigned overall
         assigned_counts = {c.recipe_id: 0 for c in ranked_candidates}
 
@@ -132,7 +132,7 @@ class MealPlannerService:
                 for c in ranked_candidates:
                     recipe = recipe_map.get(c.recipe_id)
                     meal_type = recipe.meal_type if recipe else None
-                    
+
                     if is_meal_type_match(meal_type, s):
                         matching_tier.append(c)
                     else:
@@ -157,7 +157,7 @@ class MealPlannerService:
                 if selected:
                     assigned_counts[selected.recipe_id] += 1
                     day_assigned.add(selected.recipe_id)
-                    
+
                     day_meals.append(
                         MealSlot(
                             slot_name=s,
@@ -193,7 +193,7 @@ class MealPlannerService:
                     selected_recipes.append(recipe_obj)
 
         raw_list = self.shopping_list.build_shopping_list(selected_recipes)
-        
+
         # Convert list of dicts to Pydantic objects
         return [ShoppingListItem(**item) for item in raw_list]
 

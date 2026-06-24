@@ -1,7 +1,7 @@
 """Initial MVP migration
 
 Revision ID: 0ba4bd3594aa
-Revises: 
+Revises:
 Create Date: 2026-06-13 11:25:09.014783
 
 """

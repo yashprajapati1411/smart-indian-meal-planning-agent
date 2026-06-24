@@ -79,7 +79,7 @@ def run_tests():
     print("=====================================================")
     print("   Starting Smoke Tests for Recommendation API")
     print("=====================================================\n")
-    
+
     # 1. POST /api/v1/recommendations with valid ingredients
     req1 = {"ingredients": ["paneer", "tomato"], "limit": 5}
     print("--- Test 1: Valid ingredients ---")

@@ -14,7 +14,8 @@ SCRIPTS = [
     ("verify_conversational.py", "Conversational API"),
     ("verify_phase9.py", "Memory & Sessions"),
     ("verify_phase10.py", "LangGraph"),
-    ("verify_phase11.py", "Vector Search & Retrieval")
+    ("verify_phase11.py", "Vector Search & Retrieval"),
+    ("verify_phase12.py", "Agentic RAG (Phase 12)")
 ]
 
 def print_header():
@@ -28,7 +29,7 @@ def print_footer(success: bool, total_time: float):
     print("Overall Status:")
     if success:
         print("✓ PROJECT HEALTHY")
-        print("✓ PHASES 1-10 PASSED")
+        print("✓ ALL PHASES (1-12) PASSED")
         print("✓ READY FOR NEXT PHASE")
     else:
         print("✗ PROJECT UNHEALTHY")
@@ -39,19 +40,19 @@ def print_footer(success: bool, total_time: float):
 
 def run_verifications():
     print_header()
-    
+
     total_start_time = time.time()
     results = []
-    
+
     for script_file, display_name in SCRIPTS:
         print(f"Running {display_name} ({script_file})...")
         start_time = time.time()
-        
+
         # Execute the script
         result = subprocess.run([sys.executable, script_file], capture_output=True, text=True)
-        
+
         elapsed_time = time.time() - start_time
-        
+
         if result.returncode == 0:
             print(f"✓ {display_name} - Passed in {elapsed_time:.2f}s\n")
             results.append((display_name, True, elapsed_time))
@@ -65,7 +66,7 @@ def run_verifications():
             break
 
     total_time = time.time() - total_start_time
-    
+
     # Print clean summary
     print("\n=========================================")
     print(" Verification Summary")
@@ -73,10 +74,10 @@ def run_verifications():
     for display_name, passed, elapsed in results:
         status = "✓" if passed else "✗"
         print(f"{status} {display_name} ({elapsed:.2f}s)")
-        
+
     all_passed = all(r[1] for r in results) and len(results) == len(SCRIPTS)
     print_footer(all_passed, total_time)
-    
+
     if not all_passed:
         sys.exit(1)
 

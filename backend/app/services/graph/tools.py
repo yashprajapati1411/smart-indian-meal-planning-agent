@@ -18,22 +18,21 @@ async def execute_recommendation_tool(
     """Wraps the backend recommendation logic."""
     if not ingredients:
         return []
-    
+
     parsed = await recipe_search.ingredient_parser.parse(", ".join(ingredients), [])
-    
-    recipes = await recipe_search.search_by_ingredients(
+
+    recipes, _ = await recipe_search.search_by_ingredients(
         ingredients=parsed,
         meal_type=meal_type,
         limit=20
     )
-    
+
     if not recipes:
         return []
-        
-    ranked_recipes = await ranking_service.rank(
+
+    ranked_recipes = ranking_service.rank(
         recipes=recipes,
-        preferences=preferences,
-        limit=5
+        preferences=preferences
     )
     return ranked_recipes
 
@@ -45,13 +44,13 @@ async def execute_meal_planner_tool(
     meal_planner: MealPlannerService
 ) -> MealPlanResponse:
     """Wraps the backend meal planning logic."""
-    # Note: conversational service currently handles merging days/meal_type. 
+    # Note: conversational service currently handles merging days/meal_type.
     # The node will provide the merged values.
-    
+
     slots = ["breakfast", "lunch", "dinner"]
     if meal_type:
         slots = [meal_type.lower()]
-        
+
     meal_plan_response = await meal_planner.generate_meal_plan(
         user_id=user_id,
         days=days or 1,

@@ -28,7 +28,7 @@ async def update_preferences(
     pref_data = pref_in.model_dump(exclude_unset=True)
     pref = await repo.update_preferences(user_id, pref_data)
     await repo.db.commit()
-    
+
     if not pref:
         raise HTTPException(status_code=404, detail="Preferences not found")
     return SuccessResponse(data=PreferenceResponse.model_validate(pref))

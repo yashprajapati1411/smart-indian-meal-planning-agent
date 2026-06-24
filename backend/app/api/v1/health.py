@@ -19,12 +19,12 @@ async def check_health(db: AsyncSession = Depends(get_db)):
             "chromadb": "up" # Mock status until Phase 3 integration
         }
     }
-    
+
     try:
         await db.execute(text("SELECT 1"))
         status["services"]["database"] = "up"
     except Exception:
         status["services"]["database"] = "down"
         status["status"] = "degraded"
-        
+
     return SuccessResponse(data=status)

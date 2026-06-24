@@ -27,7 +27,7 @@ class RecipeSearchService:
         skip: int = 0,
         limit: int = 20,
         sort_by: str = "newest",
-    ) -> list[Recipe]:
+    ) -> tuple[list[Recipe], int]:
         """
         Finds published recipes that contain at least one of the provided ingredients.
         Eager-loads recipe ingredients and nutritional data.
@@ -35,48 +35,37 @@ class RecipeSearchService:
         if not ingredients:
             return []
 
-        # 1. Fetch shallow candidates matching basic preferences (diet_type)
+        # 1. Delegate search to the repository with native SQL filtering
         diet_type = preferences.diet_type if preferences else None
-        # Retrieve a broad set of candidates (up to 100) to allow post-filtering
-        candidates = await self.recipe_repo.search_recipes(
+        input_names = [ing.name if hasattr(ing, 'name') else ing for ing in ingredients]
+
+        candidates, total_count = await self.recipe_repo.search_recipes(
             diet_type=diet_type,
             meal_type=meal_type,
+            ingredient_names=input_names,
             sort_by=sort_by,
-            limit=100
+            skip=skip,
+            limit=limit
         )
-        if not candidates:
-            return []
 
-        candidate_ids = [c.id for c in candidates]
+        if not candidates:
+            return [], 0
 
         # 2. Bulk-fetch candidate recipes with full details eager-loaded
+        candidate_ids = [c.id for c in candidates]
         detailed_recipes = await self.recipe_repo.get_recipes_by_ids(candidate_ids)
 
         # Maintain the original sorted order from the repository search
         recipe_map = {r.id: r for r in detailed_recipes}
         ordered_recipes = [recipe_map[c.id] for c in candidates if c.id in recipe_map]
 
-        # 3. Post-filter recipes: must contain at least one input ingredient name
-        input_names = {(ing.name.lower() if hasattr(ing, 'name') else ing.lower()) for ing in ingredients}
-        matching_recipes = []
-
-        for recipe in ordered_recipes:
-            has_match = False
-            for ri in recipe.recipe_ingredients:
-                if ri.ingredient and ri.ingredient.name.lower() in input_names:
-                    has_match = True
-                    break
-            if has_match:
-                matching_recipes.append(recipe)
-
-        # 4. Apply pagination on the filtered list
-        return matching_recipes[skip : skip + limit]
+        return ordered_recipes, total_count
 
     async def search_by_preferences(
         self,
         preferences: Preference,
         filters: SearchFilters | None = None,
-    ) -> list[Recipe]:
+    ) -> tuple[list[Recipe], int]:
         """
         Finds published recipes matching user preference filters.
         Queries recipes for ALL favorite cuisines, merging, deduplicating,
@@ -109,7 +98,7 @@ class RecipeSearchService:
 
         for cuisine in cuisines:
             # Fetch candidates up to 100 for each cuisine
-            recipes = await self.recipe_repo.search_recipes(
+            recipes, _ = await self.recipe_repo.search_recipes(
                 cuisine=cuisine,
                 diet_type=diet_type,
                 meal_type=meal_type,
@@ -131,7 +120,8 @@ class RecipeSearchService:
             merged_recipes.sort(key=lambda r: r.name.lower() if r.name else "")
 
         # Apply pagination
-        return merged_recipes[skip : skip + limit]
+        paginated_recipes = merged_recipes[skip : skip + limit]
+        return paginated_recipes, len(merged_recipes)
 
     async def get_recipe_detail(self, recipe_id: UUID) -> Recipe | None:
         """
